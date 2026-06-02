@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Category {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  type         String        // "income" | "expense" | "both"
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+  products     Product[]
+}
+
+model Currency {
+  id           Int                @id @default(autoincrement())
+  code         String             @unique
+  name         String
+  symbol       String
+  isBase       Boolean            @default(false)
+  createdAt    DateTime           @default(now())
+  transactions Transaction[]
+  rateCache    ExchangeRateCache[]
+}
+
+model ExchangeRateCache {
+  id           Int      @id @default(autoincrement())
+  currencyCode String
+  date         String
+  rateToTHB    Float
+  fetchedAt    DateTime @default(now())
+  currency     Currency @relation(fields: [currencyCode], references: [code])
+
+  @@unique([currencyCode, date])
+}
+
+model Product {
+  id             Int               @id @default(autoincrement())
+  name           String
+  sku            String?           @unique
+  categoryId     Int
+  costPerUnit    Float             @default(0)
+  listingPrice   Float             @default(0)
+  quantityOnHand Int               @default(0)
+  lowStockAlert  Int               @default(3)
+  subType        String?
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  category       Category          @relation(fields: [categoryId], references: [id])
+  transactions   Transaction[]
+  importItems    ImportBatchItem[]
+}
+
+model ImportBatch {
+  id                  Int               @id @default(autoincrement())
+  date                DateTime
+  supplier            String?
+  description         String?
+  totalItemCostTHB    Float
+  intlShippingTHB     Float             @default(0)
+  customsTaxTHB       Float             @default(0)
+  domesticShippingTHB Float             @default(0)
+  totalLandedCostTHB  Float
+  splitMethod         String            @default("even")
+  notes               String?
+  createdAt           DateTime          @default(now())
+  items               ImportBatchItem[]
+}
+
+model ImportBatchItem {
+  id             Int         @id @default(autoincrement())
+  importBatchId  Int
+  productId      Int
+  quantity       Int
+  itemPriceTHB   Float
+  costPerUnitTHB Float
+  importBatch    ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  product        Product     @relation(fields: [productId], references: [id])
+}
+
+model Transaction {
+  id                   Int      @id @default(autoincrement())
+  date                 DateTime
+  type                 String
+  categoryId           Int
+  productId            Int?
+  description          String
+  channel              String   @default("other")
+  originalAmount       Float
+  currencyCode         String
+  exchangeRate         Float
+  rateIsManual         Boolean  @default(false)
+  amountTHB            Float
+  shopeeCommission     Float?
+  shopeeCommissionAmt  Float?
+  shopeeTxnFee         Float?
+  shopeeOtherFees      Float?
+  netAmountTHB         Float?
+  outboundShippingTHB  Float?
+  shippingPaidBy       String?
+  notes                String?
+  isTemplate           Boolean  @default(false)
+  templateName         String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  category             Category @relation(fields: [categoryId], references: [id])
+  currency             Currency @relation(fields: [currencyCode], references: [code])
+  product              Product? @relation(fields: [productId], references: [id])
+}
+
+model Settings {
+  id                  Int    @id @default(autoincrement())
+  shopeeCommissionPct Float  @default(3.0)
+  shopeeTxnFeePct     Float  @default(2.0)
+  shopeeOtherFeesPct  Float  @default(0.0)
+  defaultCurrencyCode String @default("THB")
+  defaultChannel      String @default("shopee")
+}
